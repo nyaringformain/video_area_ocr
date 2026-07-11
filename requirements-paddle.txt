@@ -1,0 +1,2 @@
+paddleocr>=3.7,<4
+paddlepaddle>=3.3,<4

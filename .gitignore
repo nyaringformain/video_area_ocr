@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+runs/
+.EasyOCR/
+.PaddleOCR/
+
+# Local recordings and exported chat data
+source_full_*.ts
+t_*.json.gz
