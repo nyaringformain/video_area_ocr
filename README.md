@@ -95,9 +95,64 @@ preview 색상:
 --window-fracs 0.15,0.22,0.30,0.40
 ```
 
-## 다음 단계
+## 영상별 채팅 추출 (PaddleOCR GPU)
 
-이 도구는 우선 crop 타임라인을 안정적으로 찾는 데 집중합니다. 실제 채팅 문서화는 `crop_timeline.json`을 사용해서 각 시간대별 crop 영역만 OCR하고, 최근 텍스트와 유사한 줄을 중복 제거하는 방식으로 붙이면 됩니다.
+`paddle_chat_ocr.py`는 EasyOCR를 사용하지 않고 PaddleOCR의
+`PP-OCRv5_server_det` + `korean_PP-OCRv5_mobile_rec` 조합으로 채팅을
+인식합니다. 같은 줄의 반복 프레임, 스크롤, 일시적인 OCR 누락과 인식
+변형을 시간축에서 합쳐 영상별 채팅 로그를 만듭니다.
+
+영상 하나를 처리할 때:
+
+```bash
+python paddle_chat_ocr.py extract /path/to/video.mkv \
+  --output runs/video.mkv.ocr \
+  --crop-timeline runs/video.mkv.ocr/crop_timeline.json \
+  --fps 4 \
+  --scale 1.5 \
+  --device gpu:0
+```
+
+기존 crop 타임라인을 사용해 디렉터리 전체를 처리할 때:
+
+```bash
+python paddle_chat_ocr.py batch /path/to/videos \
+  --output runs/paddle-batch \
+  --timeline-root runs/crop-detection \
+  --fps 4 \
+  --scale 1.5 \
+  --device gpu:0 \
+  --resume
+```
+
+`--timeline-root`에서 해당 영상의 타임라인을 찾지 못하면 영상 오른쪽 40%를
+사용합니다. 정확도가 중요하면 누락 영상에는 `--crop`을 직접 지정하거나 crop
+탐지를 먼저 보완하세요.
+
+장기 배치를 같은 GPU의 두 프로세스로 나누려면 서로 다른 출력 디렉터리를
+사용합니다. shard는 정렬된 영상 목록을 교차 분할하므로 서로 겹치지 않습니다.
+
+```bash
+python paddle_chat_ocr.py batch /path/to/videos -o runs/paddle-shard-0 \
+  --timeline-root runs/crop-detection --shard-count 2 --shard-index 0 --resume
+
+python paddle_chat_ocr.py batch /path/to/videos -o runs/paddle-shard-1 \
+  --timeline-root runs/crop-detection --shard-count 2 --shard-index 1 --resume
+```
+
+영상별 출력:
+
+- `chat.clean.txt`, `chat.clean.jsonl`: 반복 관측과 신뢰도 기준을 통과한 정리본
+- `chat.txt`, `chat.jsonl`: 저신뢰 후보까지 보존한 원시 채팅 이벤트
+- `observations.jsonl.gz`: 프레임별 PaddleOCR 결과. GPU OCR 없이 추적 규칙을 다시 적용할 때 사용
+- `summary.json`: crop, 설정, 이벤트 수, 처리 속도
+
+저장된 관측치를 다시 조립할 때:
+
+```bash
+python paddle_chat_ocr.py reconcile \
+  runs/video.mkv.ocr/observations.jsonl.gz
+```
 
 ## JSON 원문 기준 OCR 평가
 

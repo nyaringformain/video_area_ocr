@@ -1,0 +1,983 @@
+{
+  "version": 1,
+  "goal": {
+    "id": "G1",
+    "title": "NFS 영상 모음에서 채팅 영역 OCR을 검증하고 개선한다",
+    "done_when": [
+      "대상 영상 모음의 대표 표본과 전체 범위에서 OCR 파이프라인이 재현 가능하게 실행된다",
+      "관찰된 주요 실패 유형마다 검증 증거 또는 회귀 테스트가 남는다",
+      "수정 전후 지표와 시각 검토가 개선을 뒷받침하고 기존 테스트가 모두 통과한다",
+      "전체 대상 처리 결과와 남은 한계가 문서화된다"
+    ],
+    "deadline": null,
+    "constraints": [
+      "원본 NFS 영상은 수정하지 않는다",
+      "요청과 직접 관련된 코드만 최소 범위로 변경한다",
+      "정답 데이터가 없는 영상은 정량 지표와 수동 시각 검토를 구분한다"
+    ],
+    "status": "done"
+  },
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "대상 영상 모음이 접근 가능하고 범위가 확정됐다",
+      "done_when": [
+        "/mnt/videos-nfs/yt-dlp-downloads가 NFS에서 읽히고 영상 인벤토리가 기록된다"
+      ],
+      "weight": 15,
+      "status": "done",
+      "depends_on": []
+    },
+    {
+      "id": "M2",
+      "title": "대표 영상의 수정 전 OCR 기준선이 재현됐다",
+      "done_when": [
+        "서로 다른 영상 특성을 포함한 대표 표본에서 결과 파일과 검증 기준선이 생성된다"
+      ],
+      "weight": 25,
+      "status": "done",
+      "depends_on": [
+        "M1"
+      ]
+    },
+    {
+      "id": "M3",
+      "title": "주요 OCR 실패 유형과 합격 기준이 고정됐다",
+      "done_when": [
+        "실패 유형별 재현 표본과 객관적인 수정 완료 조건이 기록된다"
+      ],
+      "weight": 20,
+      "status": "done",
+      "depends_on": [
+        "M2"
+      ]
+    },
+    {
+      "id": "M4",
+      "title": "최소 코드 수정이 OCR 품질을 개선하고 회귀를 막는다",
+      "done_when": [
+        "수정 후 대표 표본이 합격 기준을 충족하고 전체 자동 테스트가 통과한다"
+      ],
+      "weight": 25,
+      "status": "done",
+      "depends_on": [
+        "M3"
+      ]
+    },
+    {
+      "id": "M5",
+      "title": "전체 대상 처리 결과와 검증 결론이 남았다",
+      "done_when": [
+        "전체 실행 산출물, 요약 지표, 시각 검토 결과, 남은 한계가 재현 가능한 형태로 기록된다"
+      ],
+      "weight": 15,
+      "status": "done",
+      "depends_on": [
+        "M4"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "milestone_id": "M1",
+      "parent_id": null,
+      "title": "NFS export를 /mnt/videos-nfs에 마운트한다",
+      "done_when": [
+        "findmnt가 /mnt/videos-nfs를 NFS mountpoint로 표시하고 yt-dlp-downloads가 읽힌다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 5,
+      "effort": 1,
+      "status": "done",
+      "depends_on": [],
+      "evidence": [
+        "일반 사용자 mount 재현 결과 exit 32: mount.nfs: failed to apply fstab options",
+        "uid 1000은 wheel 그룹이지만 sudo -n true는 'a password is required'로 실패",
+        "findmnt 확인: 192.168.0.10:/mnt/hddstorage01/nyabi가 /mnt/videos-nfs에 nfs4 rw로 마운트되고 yt-dlp-downloads가 읽힘"
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T2",
+      "milestone_id": "M1",
+      "parent_id": null,
+      "title": "대상 영상 파일의 형식과 크기 인벤토리를 기록한다",
+      "done_when": [
+        "영상 개수, 확장자, 총 크기, 대표 표본 후보가 기록된다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 10,
+      "effort": 1,
+      "status": "done",
+      "depends_on": [
+        "T1"
+      ],
+      "evidence": [
+        "runs/nfs_inventory_20260722.json에 406개, 1,618,262,161,387바이트, 컨테이너/그룹/대표 표본 8개를 기록함"
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T3",
+      "milestone_id": "M2",
+      "parent_id": null,
+      "title": "대표 영상의 수정 전 OCR 기준선을 생성한다",
+      "done_when": [
+        "대표 표본별 OCR 결과와 비교 가능한 기준 지표가 저장된다"
+      ],
+      "atomic": false,
+      "estimate_minutes": null,
+      "effort": 5,
+      "status": "done",
+      "depends_on": [
+        "T2"
+      ],
+      "evidence": [],
+      "blocker": null
+    },
+    {
+      "id": "T4",
+      "milestone_id": "M3",
+      "parent_id": null,
+      "title": "OCR 실패 사례를 분류하고 검증 조건으로 변환한다",
+      "done_when": [
+        "각 주요 실패 유형에 재현 입력과 관찰 가능한 합격 조건이 있다"
+      ],
+      "atomic": false,
+      "estimate_minutes": null,
+      "effort": 4,
+      "status": "done",
+      "depends_on": [
+        "T3"
+      ],
+      "evidence": [],
+      "blocker": null
+    },
+    {
+      "id": "T7",
+      "milestone_id": "M2",
+      "parent_id": "T3",
+      "title": "대표 후보 8개의 균등 시점 프레임 검토 시트를 만든다",
+      "done_when": [
+        "후보별 3개 시점의 프레임 24장과 경로·시점 manifest 및 contact sheet가 runs/nfs_baseline_20260722에 존재한다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 30,
+      "effort": 1,
+      "status": "done",
+      "depends_on": [
+        "T2"
+      ],
+      "evidence": [
+        "runs/nfs_baseline_20260722/frame_manifest.json에 8개 후보 x 3시점 = 24프레임과 1440x2432 contact sheet를 생성하고 시각 확인함"
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T8",
+      "milestone_id": "M2",
+      "parent_id": "T3",
+      "title": "대표 영상 구간에 현재 OCR 영역 검출기를 실행한다",
+      "done_when": [
+        "8개 후보의 고정된 시점에서 수정 전 crop_timeline과 preview가 생성된다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 60,
+      "effort": 3,
+      "status": "done",
+      "depends_on": [
+        "T7"
+      ],
+      "evidence": [
+        "EasyOCR 1.7.2 CPU 기본값으로 24프레임을 69.804초에 처리해 baseline_detection.json과 preview/contact sheet를 생성했으며 crop 출력은 11/24였음"
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T9",
+      "milestone_id": "M2",
+      "parent_id": "T3",
+      "title": "수정 전 OCR 영역 결과를 프레임별로 판정한다",
+      "done_when": [
+        "각 preview에 correct, partial, false_positive, missed 또는 no_chat 라벨과 근거가 기록된다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 45,
+      "effort": 1,
+      "status": "done",
+      "depends_on": [
+        "T8"
+      ],
+      "evidence": [
+        "baseline_labels.json과 README.md에 24개 판정(정확 10, 누락 13, 잘못된 영역 1), 실패 유형, 검증 한계를 기록함"
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T10",
+      "milestone_id": "M3",
+      "parent_id": "T4",
+      "title": "채팅 영역 선택 실패를 합성 box 회귀 테스트로 고정한다",
+      "done_when": [
+        "오른쪽 채팅 대신 왼쪽 문서를 고르는 사례와 적은 행의 오른쪽 채팅을 누락하는 사례가 현재 코드에서 실패하는 단위 테스트로 재현된다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 45,
+      "effort": 2,
+      "status": "done",
+      "depends_on": [
+        "T3"
+      ],
+      "evidence": [
+        "tests/test_video_chat_ocr.py의 2개 회귀 테스트가 현재 코드에서 결정적으로 실패: 희소 채팅 None, 문서 오선택 crop center x=316"
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T11",
+      "milestone_id": "M3",
+      "parent_id": "T4",
+      "title": "미사용 시점과 무채팅 후보의 홀드아웃 프레임을 동결한다",
+      "done_when": [
+        "개발 기준선과 겹치지 않는 프레임 manifest, contact sheet, 채팅 유무 라벨이 저장된다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 45,
+      "effort": 1,
+      "status": "done",
+      "depends_on": [
+        "T10"
+      ],
+      "evidence": [
+        "runs/nfs_holdout_20260722에 수정 전 동결된 24프레임, manifest/contact sheet, 채팅 있음 21·없음 3의 수동 라벨을 저장함"
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T12",
+      "milestone_id": "M3",
+      "parent_id": "T4",
+      "title": "수정 채택 기준과 중단 조건을 검증 프로토콜에 기록한다",
+      "done_when": [
+        "개발 세트와 홀드아웃의 recall, wrong-region, no-chat false-positive, 손상 입력 처리 합격 기준이 수치로 고정된다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 30,
+      "effort": 1,
+      "status": "done",
+      "depends_on": [
+        "T11"
+      ],
+      "evidence": [
+        "runs/nfs_validation_protocol_20260722.json에 dev 최소 17/24, holdout 최소 15/21, wrong-region 0, no-chat FP 0, CPU 140초 이하, 손상 입력 격리 기준을 동결함"
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T5",
+      "milestone_id": "M4",
+      "parent_id": null,
+      "title": "실패 원인에 직접 대응하는 최소 수정과 회귀 검증을 적용한다",
+      "done_when": [
+        "수정 전 실패가 수정 후 통과하고 전체 테스트가 통과한다"
+      ],
+      "atomic": false,
+      "estimate_minutes": null,
+      "effort": 5,
+      "status": "done",
+      "depends_on": [
+        "T4"
+      ],
+      "evidence": [],
+      "blocker": null
+    },
+    {
+      "id": "T13",
+      "milestone_id": "M4",
+      "parent_id": "T5",
+      "title": "개발 OCR box로 점수식을 비교하고 최소 crop 수정안을 적용한다",
+      "done_when": [
+        "홀드아웃을 보지 않고 선택한 최소 변경으로 두 회귀 테스트가 통과하고 개발 세트 재점수 결과가 저장된다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 60,
+      "effort": 2,
+      "status": "done",
+      "depends_on": [
+        "T4"
+      ],
+      "evidence": [
+        "기존 점수식에 오른쪽 edge bonus 30을 추가하고 gates를 3/3/0.15로 조정; 회귀 2개와 전체 27개 테스트 통과; development_rescore.json 및 시각 검토에서 20/24 정확, wrong-region 0"
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T14",
+      "milestone_id": "M4",
+      "parent_id": "T5",
+      "title": "EasyOCR 저장 경로와 손상 영상 격리 처리를 보강한다",
+      "done_when": [
+        "읽기 전용 HOME에서 로컬 모델로 초기화되고 손상 영상 실패가 다음 영상 처리를 막지 않는다"
+      ],
+      "atomic": false,
+      "estimate_minutes": null,
+      "effort": 1,
+      "status": "done",
+      "depends_on": [
+        "T13"
+      ],
+      "evidence": [],
+      "blocker": null
+    },
+    {
+      "id": "T16",
+      "milestone_id": "M4",
+      "parent_id": "T14",
+      "title": "EasyOCR module 경로를 CLI에서 명시하고 단위 테스트한다",
+      "done_when": [
+        "읽기 전용 HOME에서도 지정된 model과 user_network 경로로 Reader가 초기화되는 테스트가 통과한다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 30,
+      "effort": 1,
+      "status": "done",
+      "depends_on": [
+        "T13"
+      ],
+      "evidence": [
+        "Added explicit EasyOCR module storage and no-download CLI options; targeted test and all 28 tests pass."
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T17",
+      "milestone_id": "M4",
+      "parent_id": "T14",
+      "title": "다중 영상 실행에서 파일별 성공과 실패를 격리해 기록한다",
+      "done_when": [
+        "하나의 영상 처리가 실패해도 다음 영상을 처리하고 batch summary에 경로와 오류를 남기는 테스트가 통과한다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 60,
+      "effort": 1,
+      "status": "done",
+      "depends_on": [
+        "T16"
+      ],
+      "evidence": [
+        "Batch command reuses one EasyOCR reader, records an atomic per-file manifest, continues after exceptions, caps errors at 4000 chars; 29 tests pass and real NFS run completed 2/2 with one corrupt failure followed by one OCR success."
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T15",
+      "milestone_id": "M4",
+      "parent_id": "T5",
+      "title": "개발 세트와 동결 홀드아웃으로 수정안을 채택 검증한다",
+      "done_when": [
+        "검증 프로토콜의 품질·오탐·성능·테스트 기준을 모두 확인하고 채택 또는 기각 결론을 기록한다"
+      ],
+      "atomic": false,
+      "estimate_minutes": null,
+      "effort": 1,
+      "status": "done",
+      "depends_on": [
+        "T14"
+      ],
+      "evidence": [],
+      "blocker": null
+    },
+    {
+      "id": "T18",
+      "milestone_id": "M4",
+      "parent_id": "T15",
+      "title": "개발 세트와 동결 홀드아웃에 수정 후 EasyOCR을 실행한다",
+      "done_when": [
+        "개발 24프레임과 동결 홀드아웃 24프레임의 수정 후 검출 결과와 CPU 실행 시간이 저장된다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 60,
+      "effort": 0.5,
+      "status": "done",
+      "depends_on": [
+        "T14"
+      ],
+      "evidence": [
+        "Current detector rerun on frozen development and holdout manifests: each produced 24 samples, 24 previews, contact sheet and JSON using .EasyOCR with downloads disabled; CPU OCR times 72.279s and 72.209s."
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T19",
+      "milestone_id": "M4",
+      "parent_id": "T15",
+      "title": "수정 후 결과를 판정하고 채택 결론을 기록한다",
+      "done_when": [
+        "개발·홀드아웃의 recall, wrong-region, no-chat false-positive, CPU 시간, 테스트, 손상 입력 격리를 프로토콜과 비교한 채택 또는 기각 결론이 저장된다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 45,
+      "effort": 0.5,
+      "status": "done",
+      "depends_on": [
+        "T18"
+      ],
+      "evidence": [
+        "Adopted change in runs/nfs_adoption_decision_20260722.json: development 20/24 correct, holdout 17/21 correct, wrong-region 0, no-chat FP 0/3, CPU 72.279s, 29 tests pass, real corrupt-input isolation passed."
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T6",
+      "milestone_id": "M5",
+      "parent_id": null,
+      "title": "전체 대상 영상의 OCR 실행과 결과 검토를 완료한다",
+      "done_when": [
+        "모든 대상 영상에 성공 또는 명시적 실패 상태가 있고 검증 요약이 저장된다"
+      ],
+      "atomic": false,
+      "estimate_minutes": null,
+      "effort": 5,
+      "status": "done",
+      "depends_on": [
+        "T5"
+      ],
+      "evidence": [],
+      "blocker": null
+    },
+    {
+      "id": "T20",
+      "milestone_id": "M5",
+      "parent_id": "T6",
+      "title": "전체 배치를 고정 비율 표본과 재개 가능한 매니페스트로 제한한다",
+      "done_when": [
+        "각 영상의 25·50·75% 프레임만 처리하도록 상한이 고정되고 중단 후 완료 파일을 건너뛰어 재개하는 테스트가 통과한다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 45,
+      "effort": 1,
+      "status": "done",
+      "depends_on": [
+        "T5"
+      ],
+      "evidence": [
+        "Added --sample-fractions and --resume with compatibility validation; interruption test resumes at 1/3 without reprocessing the first video; bounded 25/50/75% sample test and all 31 tests pass."
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T21",
+      "milestone_id": "M5",
+      "parent_id": "T6",
+      "title": "MP4 25개 전체 배치를 실행한다",
+      "done_when": [
+        "모든 MP4에 성공 또는 명시적 실패 상태와 25·50·75% OCR 결과가 기록된다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 30,
+      "effort": 1,
+      "status": "done",
+      "depends_on": [
+        "T20"
+      ],
+      "evidence": [
+        "MP4 batch completed 25/25 success, 0 failure; all timelines contain exactly three 25/50/75% samples (75 total), 56 crops, 75 previews, 255.5s cumulative processing."
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T22",
+      "milestone_id": "M5",
+      "parent_id": "T6",
+      "title": "WEBM 86개 전체 배치를 실행한다",
+      "done_when": [
+        "모든 WEBM에 성공 또는 명시적 실패 상태와 25·50·75% OCR 결과가 기록된다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 45,
+      "effort": 1,
+      "status": "done",
+      "depends_on": [
+        "T21"
+      ],
+      "evidence": [
+        "WEBM batch completed 86/86 success, 0 failure; all timelines contain exactly three samples (258 total), 206 crops, 258 previews, 897.0s cumulative processing."
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T23",
+      "milestone_id": "M5",
+      "parent_id": "T6",
+      "title": "MKV 295개 전체 배치를 실행한다",
+      "done_when": [
+        "모든 MKV에 성공 또는 명시적 실패 상태와 25·50·75% OCR 결과가 기록된다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 60,
+      "effort": 2,
+      "status": "done",
+      "depends_on": [
+        "T22"
+      ],
+      "evidence": [
+        "MKV batch completed 295/295 statuses: 293 success and 2 explicit failures; all successful timelines have exactly three samples (879 total), 839 crops, 3131.3s cumulative processing; known corrupt tail isolated and one additional tail extraction failure discovered."
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T24",
+      "milestone_id": "M5",
+      "parent_id": "T6",
+      "title": "406개 전체 결과를 통합하고 표본 시각 검토를 기록한다",
+      "done_when": [
+        "세 배치의 406개 상태·crop 통계를 통합하고 계층화한 preview 시각 검토와 남은 한계를 최종 요약에 저장한다"
+      ],
+      "atomic": true,
+      "estimate_minutes": 45,
+      "effort": 1,
+      "status": "done",
+      "depends_on": [
+        "T21",
+        "T22",
+        "T23"
+      ],
+      "evidence": [
+        "runs/nfs_full_summary_20260722/summary.json 및 REPORT.md에 406/406 상태(404 성공, 2 원본 디코딩 손상 실패), 성공 표본 1,212장·crop 1,101장, 형식별 통계와 계층 표본 18장 원본 검토(정확 crop 12/12, wrong-region 0, visible-chat miss 6)를 기록했고 32개 테스트가 통과함"
+      ],
+      "blocker": null
+    }
+  ],
+  "focus_task_id": null,
+  "history": [
+    {
+      "at": "2026-07-22T06:09:00+00:00",
+      "type": "plan_created",
+      "reason": "NFS 영상 OCR 검증 및 개선 목표를 지속 추적하기 위해 생성",
+      "details": {
+        "initial_blocker": "NFS 마운트에 호스트 sudo 암호가 필요함"
+      }
+    },
+    {
+      "at": "2026-07-22T06:12:35+00:00",
+      "type": "task_reopened",
+      "task_id": "T1",
+      "previous_status": "blocked",
+      "reason": "사용자가 호스트에서 sudo mount를 완료함"
+    },
+    {
+      "at": "2026-07-22T06:12:35+00:00",
+      "type": "task_focused",
+      "task_id": "T1",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T06:12:35+00:00",
+      "type": "task_started",
+      "task_id": "T1"
+    },
+    {
+      "at": "2026-07-22T06:12:35+00:00",
+      "type": "task_completed",
+      "task_id": "T1",
+      "evidence": "findmnt 확인: 192.168.0.10:/mnt/hddstorage01/nyabi가 /mnt/videos-nfs에 nfs4 rw로 마운트되고 yt-dlp-downloads가 읽힘"
+    },
+    {
+      "at": "2026-07-22T06:12:36+00:00",
+      "type": "task_focused",
+      "task_id": "T2",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T06:12:36+00:00",
+      "type": "task_started",
+      "task_id": "T2"
+    },
+    {
+      "at": "2026-07-22T06:16:33+00:00",
+      "type": "task_completed",
+      "task_id": "T2",
+      "evidence": "runs/nfs_inventory_20260722.json에 406개, 1,618,262,161,387바이트, 컨테이너/그룹/대표 표본 8개를 기록함"
+    },
+    {
+      "at": "2026-07-22T06:17:00+00:00",
+      "type": "plan_restructured",
+      "reason": "대표 표본 기준선 작업을 검토 가능한 60분 이하 단계로 분해",
+      "details": {
+        "parent_task_id": "T3",
+        "added_task_ids": [
+          "T7",
+          "T8",
+          "T9"
+        ],
+        "leaf_effort_before": 5,
+        "leaf_effort_after": 5
+      }
+    },
+    {
+      "at": "2026-07-22T06:17:40+00:00",
+      "type": "task_focused",
+      "task_id": "T7",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T06:17:40+00:00",
+      "type": "task_started",
+      "task_id": "T7"
+    },
+    {
+      "at": "2026-07-22T06:23:42+00:00",
+      "type": "task_completed",
+      "task_id": "T7",
+      "evidence": "runs/nfs_baseline_20260722/frame_manifest.json에 8개 후보 x 3시점 = 24프레임과 1440x2432 contact sheet를 생성하고 시각 확인함"
+    },
+    {
+      "at": "2026-07-22T06:23:43+00:00",
+      "type": "task_focused",
+      "task_id": "T8",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T06:23:43+00:00",
+      "type": "task_started",
+      "task_id": "T8"
+    },
+    {
+      "at": "2026-07-22T06:28:15+00:00",
+      "type": "task_completed",
+      "task_id": "T8",
+      "evidence": "EasyOCR 1.7.2 CPU 기본값으로 24프레임을 69.804초에 처리해 baseline_detection.json과 preview/contact sheet를 생성했으며 crop 출력은 11/24였음"
+    },
+    {
+      "at": "2026-07-22T06:28:15+00:00",
+      "type": "task_focused",
+      "task_id": "T9",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T06:28:15+00:00",
+      "type": "task_started",
+      "task_id": "T9"
+    },
+    {
+      "at": "2026-07-22T06:29:38+00:00",
+      "type": "task_completed",
+      "task_id": "T9",
+      "evidence": "baseline_labels.json과 README.md에 24개 판정(정확 10, 누락 13, 잘못된 영역 1), 실패 유형, 검증 한계를 기록함"
+    },
+    {
+      "at": "2026-07-22T06:30:00+00:00",
+      "type": "assumption_corrected",
+      "reason": "ASMR과 세로 쇼츠 표본에도 실제 채팅이 보여 음성표본 가정을 철회",
+      "details": {
+        "renamed_roles": {
+          "negative_asmr": "sparse_chat_asmr",
+          "negative_vertical_short": "edited_vertical_short"
+        },
+        "remaining_gap": "별도 no-chat holdout 필요"
+      }
+    },
+    {
+      "at": "2026-07-22T06:30:00+00:00",
+      "type": "plan_restructured",
+      "reason": "실패 재현, 홀드아웃 동결, 합격 기준 고정을 분리",
+      "details": {
+        "parent_task_id": "T4",
+        "added_task_ids": [
+          "T10",
+          "T11",
+          "T12"
+        ],
+        "leaf_effort_before": 4,
+        "leaf_effort_after": 4
+      }
+    },
+    {
+      "at": "2026-07-22T06:31:16+00:00",
+      "type": "task_focused",
+      "task_id": "T10",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T06:31:16+00:00",
+      "type": "task_started",
+      "task_id": "T10"
+    },
+    {
+      "at": "2026-07-22T06:33:05+00:00",
+      "type": "task_completed",
+      "task_id": "T10",
+      "evidence": "tests/test_video_chat_ocr.py의 2개 회귀 테스트가 현재 코드에서 결정적으로 실패: 희소 채팅 None, 문서 오선택 crop center x=316"
+    },
+    {
+      "at": "2026-07-22T06:33:05+00:00",
+      "type": "task_focused",
+      "task_id": "T11",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T06:33:05+00:00",
+      "type": "task_started",
+      "task_id": "T11"
+    },
+    {
+      "at": "2026-07-22T06:34:59+00:00",
+      "type": "task_completed",
+      "task_id": "T11",
+      "evidence": "runs/nfs_holdout_20260722에 수정 전 동결된 24프레임, manifest/contact sheet, 채팅 있음 21·없음 3의 수동 라벨을 저장함"
+    },
+    {
+      "at": "2026-07-22T06:34:59+00:00",
+      "type": "task_focused",
+      "task_id": "T12",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T06:34:59+00:00",
+      "type": "task_started",
+      "task_id": "T12"
+    },
+    {
+      "at": "2026-07-22T06:36:09+00:00",
+      "type": "task_completed",
+      "task_id": "T12",
+      "evidence": "runs/nfs_validation_protocol_20260722.json에 dev 최소 17/24, holdout 최소 15/21, wrong-region 0, no-chat FP 0, CPU 140초 이하, 손상 입력 격리 기준을 동결함"
+    },
+    {
+      "at": "2026-07-22T06:37:00+00:00",
+      "type": "plan_restructured",
+      "reason": "crop 수정, 런타임 견고성, 채택 검증을 분리",
+      "details": {
+        "parent_task_id": "T5",
+        "added_task_ids": [
+          "T13",
+          "T14",
+          "T15"
+        ],
+        "leaf_effort_before": 5,
+        "leaf_effort_after": 5
+      }
+    },
+    {
+      "at": "2026-07-22T06:36:57+00:00",
+      "type": "task_focused",
+      "task_id": "T13",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T06:36:57+00:00",
+      "type": "task_started",
+      "task_id": "T13"
+    },
+    {
+      "at": "2026-07-22T06:44:16+00:00",
+      "type": "task_completed",
+      "task_id": "T13",
+      "evidence": "기존 점수식에 오른쪽 edge bonus 30을 추가하고 gates를 3/3/0.15로 조정; 회귀 2개와 전체 27개 테스트 통과; development_rescore.json 및 시각 검토에서 20/24 정확, wrong-region 0"
+    },
+    {
+      "at": "2026-07-22T06:45:00+00:00",
+      "type": "plan_restructured",
+      "reason": "EasyOCR 경로와 파일별 실패 격리를 독립적으로 검증",
+      "details": {
+        "parent_task_id": "T14",
+        "added_task_ids": [
+          "T16",
+          "T17"
+        ],
+        "rebalanced_leaf_effort": {
+          "T14_children": 2,
+          "T15": 1
+        },
+        "milestone_leaf_effort_before": 5,
+        "milestone_leaf_effort_after": 5
+      }
+    },
+    {
+      "at": "2026-07-22T06:45:02+00:00",
+      "type": "task_focused",
+      "task_id": "T16",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T06:45:02+00:00",
+      "type": "task_started",
+      "task_id": "T16"
+    },
+    {
+      "at": "2026-07-22T06:47:57+00:00",
+      "type": "task_completed",
+      "task_id": "T16",
+      "evidence": "Added explicit EasyOCR module storage and no-download CLI options; targeted test and all 28 tests pass."
+    },
+    {
+      "at": "2026-07-22T06:47:57+00:00",
+      "type": "task_focused",
+      "task_id": "T17",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T06:47:57+00:00",
+      "type": "task_started",
+      "task_id": "T17"
+    },
+    {
+      "at": "2026-07-22T06:54:41+00:00",
+      "type": "task_completed",
+      "task_id": "T17",
+      "evidence": "Batch command reuses one EasyOCR reader, records an atomic per-file manifest, continues after exceptions, caps errors at 4000 chars; 29 tests pass and real NFS run completed 2/2 with one corrupt failure followed by one OCR success."
+    },
+    {
+      "at": "2026-07-22T06:55:08+00:00",
+      "type": "plan_restructured",
+      "reason": "수정 후 실행과 결과 판정·채택 결론을 독립적으로 검증",
+      "details": {
+        "parent_task_id": "T15",
+        "added_task_ids": [
+          "T18",
+          "T19"
+        ],
+        "leaf_effort_before": 1,
+        "leaf_effort_after": 1
+      }
+    },
+    {
+      "at": "2026-07-22T06:55:35+00:00",
+      "type": "task_focused",
+      "task_id": "T18",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T06:55:35+00:00",
+      "type": "task_started",
+      "task_id": "T18"
+    },
+    {
+      "at": "2026-07-22T07:01:04+00:00",
+      "type": "task_completed",
+      "task_id": "T18",
+      "evidence": "Current detector rerun on frozen development and holdout manifests: each produced 24 samples, 24 previews, contact sheet and JSON using .EasyOCR with downloads disabled; CPU OCR times 72.279s and 72.209s."
+    },
+    {
+      "at": "2026-07-22T07:01:04+00:00",
+      "type": "task_focused",
+      "task_id": "T19",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T07:01:04+00:00",
+      "type": "task_started",
+      "task_id": "T19"
+    },
+    {
+      "at": "2026-07-22T07:03:16+00:00",
+      "type": "task_completed",
+      "task_id": "T19",
+      "evidence": "Adopted change in runs/nfs_adoption_decision_20260722.json: development 20/24 correct, holdout 17/21 correct, wrong-region 0, no-chat FP 0/3, CPU 72.279s, 29 tests pass, real corrupt-input isolation passed."
+    },
+    {
+      "at": "2026-07-22T07:04:18+00:00",
+      "type": "plan_restructured",
+      "reason": "전체 406개 실행을 재개 가능한 준비, 컨테이너별 배치, 통합 검토로 분해",
+      "details": {
+        "parent_task_id": "T6",
+        "added_task_ids": [
+          "T20",
+          "T21",
+          "T22",
+          "T23",
+          "T24"
+        ],
+        "leaf_effort_before": 5,
+        "leaf_effort_after": 6,
+        "reason_for_reestimate": "295개 MKV 장시간 배치와 재개 안전성 구현을 별도 반영"
+      }
+    },
+    {
+      "at": "2026-07-22T07:05:52+00:00",
+      "type": "task_focused",
+      "task_id": "T20",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T07:05:52+00:00",
+      "type": "task_started",
+      "task_id": "T20"
+    },
+    {
+      "at": "2026-07-22T07:08:04+00:00",
+      "type": "task_completed",
+      "task_id": "T20",
+      "evidence": "Added --sample-fractions and --resume with compatibility validation; interruption test resumes at 1/3 without reprocessing the first video; bounded 25/50/75% sample test and all 31 tests pass."
+    },
+    {
+      "at": "2026-07-22T07:08:04+00:00",
+      "type": "task_focused",
+      "task_id": "T21",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T07:08:04+00:00",
+      "type": "task_started",
+      "task_id": "T21"
+    },
+    {
+      "at": "2026-07-22T07:13:04+00:00",
+      "type": "task_completed",
+      "task_id": "T21",
+      "evidence": "MP4 batch completed 25/25 success, 0 failure; all timelines contain exactly three 25/50/75% samples (75 total), 56 crops, 75 previews, 255.5s cumulative processing."
+    },
+    {
+      "at": "2026-07-22T07:13:04+00:00",
+      "type": "task_focused",
+      "task_id": "T22",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T07:13:05+00:00",
+      "type": "task_started",
+      "task_id": "T22"
+    },
+    {
+      "at": "2026-07-22T07:29:00+00:00",
+      "type": "task_completed",
+      "task_id": "T22",
+      "evidence": "WEBM batch completed 86/86 success, 0 failure; all timelines contain exactly three samples (258 total), 206 crops, 258 previews, 897.0s cumulative processing."
+    },
+    {
+      "at": "2026-07-22T07:29:00+00:00",
+      "type": "task_focused",
+      "task_id": "T23",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T07:29:00+00:00",
+      "type": "task_started",
+      "task_id": "T23"
+    },
+    {
+      "at": "2026-07-22T08:21:59+00:00",
+      "type": "task_completed",
+      "task_id": "T23",
+      "evidence": "MKV batch completed 295/295 statuses: 293 success and 2 explicit failures; all successful timelines have exactly three samples (879 total), 839 crops, 3131.3s cumulative processing; known corrupt tail isolated and one additional tail extraction failure discovered."
+    },
+    {
+      "at": "2026-07-22T08:22:00+00:00",
+      "type": "task_focused",
+      "task_id": "T24",
+      "previous_task_id": null
+    },
+    {
+      "at": "2026-07-22T08:22:00+00:00",
+      "type": "task_started",
+      "task_id": "T24"
+    },
+    {
+      "at": "2026-07-22T08:31:10+00:00",
+      "type": "task_completed",
+      "task_id": "T24",
+      "evidence": "runs/nfs_full_summary_20260722/summary.json 및 REPORT.md에 406/406 상태(404 성공, 2 원본 디코딩 손상 실패), 성공 표본 1,212장·crop 1,101장, 형식별 통계와 계층 표본 18장 원본 검토(정확 crop 12/12, wrong-region 0, visible-chat miss 6)를 기록했고 32개 테스트가 통과함"
+    }
+  ]
+}

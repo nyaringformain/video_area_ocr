@@ -4,12 +4,14 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from time import perf_counter
+from typing import Any, Callable
 
 
 @dataclass(frozen=True)
@@ -117,6 +119,10 @@ class CommandError(RuntimeError):
     pass
 
 
+VIDEO_EXTENSIONS = (".mkv", ".mp4", ".webm")
+MAX_BATCH_ERROR_CHARS = 4000
+
+
 def require_command(name: str) -> None:
     if shutil.which(name) is None:
         raise CommandError(f"Required command not found: {name}")
@@ -182,13 +188,21 @@ def extract_frame(video_path: Path, seconds: float, output_path: Path) -> None:
             "1",
             str(output_path),
         ]
-        try:
-            run_text(command)
-        except CommandError as exc:
-            last_error = str(exc)
+        completed = subprocess.run(
+            command,
+            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        detail = completed.stderr.strip() or completed.stdout.strip()
+        if completed.returncode != 0:
+            last_error = f"Command failed: {' '.join(command)}\n{detail}"
             continue
         if output_path.is_file() and output_path.stat().st_size > 0:
             return
+        if detail:
+            last_error = f"Command produced no frame: {' '.join(command)}\n{detail}"
 
     raise CommandError(f"Could not extract a frame near {timecode(seconds)}: {last_error}")
 
@@ -299,6 +313,7 @@ def estimate_chat_crop(
     min_boxes: int,
     min_lines: int,
     min_vertical_coverage: float,
+    right_edge_bonus: float,
     pad_x_frac: float,
     pad_y_frac: float,
     snap_pixels: int,
@@ -329,8 +344,18 @@ def estimate_chat_crop(
                 continue
 
             edge_bonus = 2.0 if x < frame_width * 0.08 or x + window_width > frame_width * 0.92 else 0.0
+            preferred_edge_bonus = (
+                right_edge_bonus if x + window_width > frame_width * 0.92 else 0.0
+            )
             confidence_bonus = sum(box.confidence for box in selected) / max(1, len(selected))
-            score = len(selected) + rows * 1.5 + vertical_coverage * 12 + confidence_bonus * 2 + edge_bonus
+            score = (
+                len(selected)
+                + rows * 1.5
+                + vertical_coverage * 12
+                + confidence_bonus * 2
+                + edge_bonus
+                + preferred_edge_bonus
+            )
             if best is None or score > best[0]:
                 best = (score, x, window_width, selected, rows, vertical_coverage)
 
@@ -402,22 +427,36 @@ def draw_preview(
     cv2.imwrite(str(preview_path), image)
 
 
+def create_easyocr_reader(args: argparse.Namespace) -> Any:
+    import easyocr
+
+    reader_options: dict[str, Any] = {
+        "gpu": args.gpu,
+        "download_enabled": not args.no_model_download,
+    }
+    if args.easyocr_module_path:
+        module_path = Path(args.easyocr_module_path).expanduser().resolve()
+        reader_options.update(
+            model_storage_directory=str(module_path / "model"),
+            user_network_directory=str(module_path / "user_network"),
+        )
+    return easyocr.Reader(args.langs, **reader_options)
+
+
 class CropDetector:
-    def __init__(self, args: argparse.Namespace, output_dir: Path) -> None:
+    def __init__(self, args: argparse.Namespace, output_dir: Path, reader: Any | None = None) -> None:
         self.args = args
         self.output_dir = output_dir
         self.frame_dir = output_dir / "frames"
         self.preview_dir = output_dir / "previews"
-        self.reader: Any | None = None
+        self.reader = reader
         self.samples: dict[float, Sample] = {}
         self.frame_width: int | None = None
         self.frame_height: int | None = None
 
     def get_reader(self) -> Any:
         if self.reader is None:
-            import easyocr
-
-            self.reader = easyocr.Reader(self.args.langs, gpu=self.args.gpu)
+            self.reader = create_easyocr_reader(self.args)
         return self.reader
 
     def detect_at(self, video_path: Path, seconds: float) -> Sample:
@@ -449,6 +488,7 @@ class CropDetector:
             min_boxes=self.args.min_boxes,
             min_lines=self.args.min_lines,
             min_vertical_coverage=self.args.min_vertical_coverage,
+            right_edge_bonus=self.args.right_edge_bonus,
             pad_x_frac=self.args.pad_x_frac,
             pad_y_frac=self.args.pad_y_frac,
             snap_pixels=self.args.snap_pixels,
@@ -582,7 +622,22 @@ def parse_window_fracs(value: str) -> list[float]:
     return fracs
 
 
-def detect_command(args: argparse.Namespace) -> int:
+def parse_sample_fractions(value: str) -> list[float]:
+    try:
+        fractions = parse_window_fracs(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    if any(fraction < 0.0 or fraction > 1.0 for fraction in fractions):
+        raise argparse.ArgumentTypeError("Sample fractions must be between 0 and 1.")
+    return fractions
+
+
+def sample_times_from_fractions(start: float, end: float, fractions: list[float]) -> list[float]:
+    duration = max(0.0, end - start)
+    return sorted({round(start + duration * fraction, 3) for fraction in fractions})
+
+
+def detect_command(args: argparse.Namespace, reader: Any | None = None) -> int:
     video_path = Path(args.video).expanduser().resolve()
     if not video_path.exists():
         raise CommandError(f"Video not found: {video_path}")
@@ -595,10 +650,13 @@ def detect_command(args: argparse.Namespace) -> int:
     end = duration - 0.5 if args.end is None else min(args.end, duration - 0.5)
     end = max(start, end)
 
-    detector = CropDetector(args, output_dir)
+    detector = CropDetector(args, output_dir, reader=reader)
     interval_seconds = args.sample_interval_minutes * 60
     min_refine_seconds = args.min_refine_minutes * 60
-    times = initial_sample_times(start, end, interval_seconds)
+    if args.sample_fractions is None:
+        times = initial_sample_times(start, end, interval_seconds)
+    else:
+        times = sample_times_from_fractions(start, end, args.sample_fractions)
 
     for sample_time in times:
         detector.detect_at(video_path, sample_time)
@@ -626,6 +684,13 @@ def detect_command(args: argparse.Namespace) -> int:
         "settings": {
             "languages": args.langs,
             "gpu": args.gpu,
+            "easyocr_module_path": (
+                str(Path(args.easyocr_module_path).expanduser().resolve())
+                if args.easyocr_module_path
+                else None
+            ),
+            "model_download_enabled": not args.no_model_download,
+            "sample_fractions": args.sample_fractions,
             "sample_interval_minutes": args.sample_interval_minutes,
             "min_refine_minutes": args.min_refine_minutes,
             "change_iou_threshold": args.change_iou_threshold,
@@ -635,6 +700,7 @@ def detect_command(args: argparse.Namespace) -> int:
             "min_boxes": args.min_boxes,
             "min_lines": args.min_lines,
             "min_vertical_coverage": args.min_vertical_coverage,
+            "right_edge_bonus": args.right_edge_bonus,
             "window_fracs": args.window_fracs,
         },
         "samples": [sample.to_json() for sample in samples],
@@ -656,6 +722,224 @@ def detect_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = path.with_name(f"{path.name}.tmp")
+    temporary_path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    temporary_path.replace(path)
+
+
+def truncate_batch_error(error: Exception) -> tuple[str, bool]:
+    text = str(error).strip()
+    if len(text) <= MAX_BATCH_ERROR_CHARS:
+        return text, False
+
+    marker = "\n... [truncated] ...\n"
+    available = MAX_BATCH_ERROR_CHARS - len(marker)
+    head_length = available * 2 // 3
+    tail_length = available - head_length
+    return f"{text[:head_length]}{marker}{text[-tail_length:]}", True
+
+
+def run_video_batch(
+    video_paths: list[Path],
+    input_root: Path,
+    output_root: Path,
+    process_video: Callable[[Path, Path], None],
+    resume: bool = False,
+    settings: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    input_root = input_root.resolve()
+    output_root = output_root.resolve()
+    manifest_path = output_root / "batch_manifest.json"
+    resolved_videos = [video_path.resolve() for video_path in video_paths]
+    relative_paths = [video_path.relative_to(input_root).as_posix() for video_path in resolved_videos]
+
+    if resume and manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        expected = {
+            "input_root": str(input_root),
+            "output_root": str(output_root),
+            "total": len(resolved_videos),
+            "settings": settings,
+        }
+        for key, value in expected.items():
+            if manifest.get(key) != value:
+                raise CommandError(f"Cannot resume: batch manifest {key} does not match.")
+        if manifest.get("completed") != len(manifest.get("videos", [])):
+            raise CommandError("Cannot resume: batch manifest completion count is inconsistent.")
+        completed_paths = {entry["relative_path"] for entry in manifest["videos"]}
+        if not completed_paths.issubset(set(relative_paths)):
+            raise CommandError("Cannot resume: batch manifest contains a different video set.")
+        pending_videos = [
+            video_path
+            for video_path, relative_path in zip(resolved_videos, relative_paths)
+            if relative_path not in completed_paths
+        ]
+        print(f"Resuming: {manifest['completed']}/{manifest['total']} already completed")
+    else:
+        manifest = {
+            "schema_version": 1,
+            "input_root": str(input_root),
+            "output_root": str(output_root),
+            "settings": settings,
+            "total": len(resolved_videos),
+            "completed": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "videos": [],
+        }
+        pending_videos = resolved_videos
+        write_json_atomic(manifest_path, manifest)
+
+    for video_path in pending_videos:
+        relative_path = video_path.relative_to(input_root)
+        video_output = output_root / relative_path.parent / f"{relative_path.name}.ocr"
+        print(f"[{manifest['completed'] + 1}/{manifest['total']}] {relative_path}")
+        started = perf_counter()
+        entry: dict[str, Any] = {
+            "relative_path": relative_path.as_posix(),
+            "video_path": str(video_path),
+            "output_dir": str(video_output),
+        }
+        try:
+            process_video(video_path, video_output)
+        except Exception as exc:
+            error_text, error_truncated = truncate_batch_error(exc)
+            entry.update(
+                status="failed",
+                error_type=type(exc).__name__,
+                error=error_text,
+                error_truncated=error_truncated,
+            )
+            manifest["failed"] += 1
+            summary = error_text.splitlines()[0] if error_text else "no error detail"
+            print(f"  failed: {type(exc).__name__}: {summary}", file=sys.stderr)
+        else:
+            entry["status"] = "success"
+            manifest["succeeded"] += 1
+        entry["elapsed_seconds"] = round(perf_counter() - started, 3)
+        manifest["videos"].append(entry)
+        manifest["completed"] += 1
+        write_json_atomic(manifest_path, manifest)
+
+    return manifest
+
+
+def collect_video_paths(
+    inputs: list[str],
+    extensions: list[str],
+) -> tuple[Path, list[Path]]:
+    input_paths = [Path(value).expanduser().resolve() for value in inputs]
+    missing = [path for path in input_paths if not path.exists()]
+    if missing:
+        raise CommandError(f"Input not found: {missing[0]}")
+
+    normalized_extensions = {
+        extension.lower() if extension.startswith(".") else f".{extension.lower()}"
+        for extension in extensions
+    }
+    videos: set[Path] = set()
+    for input_path in input_paths:
+        if input_path.is_file():
+            if input_path.suffix.lower() in normalized_extensions:
+                videos.add(input_path)
+            continue
+        videos.update(
+            path.resolve()
+            for path in input_path.rglob("*")
+            if path.is_file() and path.suffix.lower() in normalized_extensions
+        )
+
+    if not videos:
+        raise CommandError("No supported video files found.")
+
+    input_roots = [path if path.is_dir() else path.parent for path in input_paths]
+    input_root = Path(os.path.commonpath([str(path) for path in input_roots]))
+    return input_root, sorted(videos, key=lambda path: str(path))
+
+
+def batch_command(args: argparse.Namespace) -> int:
+    input_root, video_paths = collect_video_paths(args.inputs, args.extensions)
+    output_root = Path(args.output).expanduser().resolve()
+    reader = create_easyocr_reader(args)
+
+    def process_video(video_path: Path, video_output: Path) -> None:
+        video_args = argparse.Namespace(**vars(args))
+        video_args.video = str(video_path)
+        video_args.output = str(video_output)
+        detect_command(video_args, reader=reader)
+
+    settings = {
+        key: value
+        for key, value in vars(args).items()
+        if key not in {"command", "func", "inputs", "output", "resume"}
+    }
+    manifest = run_video_batch(
+        video_paths,
+        input_root,
+        output_root,
+        process_video,
+        resume=args.resume,
+        settings=settings,
+    )
+    print(f"Wrote {output_root / 'batch_manifest.json'}")
+    print(
+        f"Completed: {manifest['completed']}/{manifest['total']} "
+        f"(success={manifest['succeeded']}, failed={manifest['failed']})"
+    )
+    return 1 if manifest["failed"] else 0
+
+
+def add_detection_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--langs", nargs="+", default=["ko", "en"], help="EasyOCR language codes")
+    parser.add_argument("--gpu", action="store_true", help="enable EasyOCR GPU mode")
+    parser.add_argument(
+        "--easyocr-module-path",
+        default=None,
+        help="writable EasyOCR module directory containing model/ and user_network/",
+    )
+    parser.add_argument(
+        "--no-model-download",
+        action="store_true",
+        help="use only locally available EasyOCR model files",
+    )
+    parser.add_argument("--start", type=parse_time, default=0.0, help="start time, seconds or HH:MM:SS")
+    parser.add_argument("--end", type=parse_time, default=None, help="end time, seconds or HH:MM:SS")
+    parser.add_argument("--sample-interval-minutes", type=float, default=30.0)
+    parser.add_argument(
+        "--sample-fractions",
+        type=parse_sample_fractions,
+        default=None,
+        help="comma-separated fractions of the selected time range, for example 0.25,0.5,0.75",
+    )
+    parser.add_argument("--min-refine-minutes", type=float, default=5.0)
+    parser.add_argument("--max-refine-iterations", type=int, default=8)
+    parser.add_argument("--max-samples", type=int, default=200)
+    parser.add_argument("--change-iou-threshold", type=float, default=0.70)
+    parser.add_argument("--change-center-shift-frac", type=float, default=0.05)
+    parser.add_argument("--ocr-scale", type=float, default=1.0)
+    parser.add_argument("--min-confidence", type=float, default=0.25)
+    parser.add_argument("--min-chars", type=int, default=1)
+    parser.add_argument("--min-boxes", type=int, default=3)
+    parser.add_argument("--min-lines", type=int, default=3)
+    parser.add_argument("--min-vertical-coverage", type=float, default=0.15)
+    parser.add_argument("--right-edge-bonus", type=float, default=30.0)
+    parser.add_argument(
+        "--window-fracs",
+        type=parse_window_fracs,
+        default=parse_window_fracs("0.18,0.24,0.30,0.36"),
+    )
+    parser.add_argument("--window-step", type=int, default=32)
+    parser.add_argument("--pad-x-frac", type=float, default=0.02)
+    parser.add_argument("--pad-y-frac", type=float, default=0.03)
+    parser.add_argument("--snap-pixels", type=int, default=8)
+    parser.add_argument("--no-preview", action="store_true", help="do not write preview images")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Detect chat crop regions in a video with EasyOCR and refined time sampling."
@@ -665,29 +949,16 @@ def build_parser() -> argparse.ArgumentParser:
     detect = subparsers.add_parser("detect", help="detect a time-varying chat crop timeline")
     detect.add_argument("video", help="input video file")
     detect.add_argument("-o", "--output", default="runs/detect", help="output directory")
-    detect.add_argument("--langs", nargs="+", default=["ko", "en"], help="EasyOCR language codes")
-    detect.add_argument("--gpu", action="store_true", help="enable EasyOCR GPU mode")
-    detect.add_argument("--start", type=parse_time, default=0.0, help="start time, seconds or HH:MM:SS")
-    detect.add_argument("--end", type=parse_time, default=None, help="end time, seconds or HH:MM:SS")
-    detect.add_argument("--sample-interval-minutes", type=float, default=30.0)
-    detect.add_argument("--min-refine-minutes", type=float, default=5.0)
-    detect.add_argument("--max-refine-iterations", type=int, default=8)
-    detect.add_argument("--max-samples", type=int, default=200)
-    detect.add_argument("--change-iou-threshold", type=float, default=0.70)
-    detect.add_argument("--change-center-shift-frac", type=float, default=0.05)
-    detect.add_argument("--ocr-scale", type=float, default=1.0)
-    detect.add_argument("--min-confidence", type=float, default=0.25)
-    detect.add_argument("--min-chars", type=int, default=1)
-    detect.add_argument("--min-boxes", type=int, default=8)
-    detect.add_argument("--min-lines", type=int, default=5)
-    detect.add_argument("--min-vertical-coverage", type=float, default=0.18)
-    detect.add_argument("--window-fracs", type=parse_window_fracs, default=parse_window_fracs("0.18,0.24,0.30,0.36"))
-    detect.add_argument("--window-step", type=int, default=32)
-    detect.add_argument("--pad-x-frac", type=float, default=0.02)
-    detect.add_argument("--pad-y-frac", type=float, default=0.03)
-    detect.add_argument("--snap-pixels", type=int, default=8)
-    detect.add_argument("--no-preview", action="store_true", help="do not write preview images")
+    add_detection_arguments(detect)
     detect.set_defaults(func=detect_command)
+
+    batch = subparsers.add_parser("batch", help="detect multiple videos and isolate per-file failures")
+    batch.add_argument("inputs", nargs="+", help="input video files and/or directories")
+    batch.add_argument("-o", "--output", default="runs/batch", help="batch output directory")
+    batch.add_argument("--extensions", nargs="+", default=list(VIDEO_EXTENSIONS))
+    batch.add_argument("--resume", action="store_true", help="continue an existing compatible batch manifest")
+    add_detection_arguments(batch)
+    batch.set_defaults(func=batch_command)
     return parser
 
 
