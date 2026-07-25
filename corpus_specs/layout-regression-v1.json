@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "dataset_version": "layout-regression-v1",
+  "transitions": {
+    "1": {
+      "transition_seconds": 124.25,
+      "before_seconds": 124.0,
+      "after_seconds": 124.5,
+      "start_seconds": 123.0,
+      "end_seconds": 126.0,
+      "before_side": "L",
+      "after_side": "R",
+      "before_bbox_norm": [0.0, 0.0, 0.25, 0.58],
+      "after_bbox_norm": [0.76, 0.0, 0.24, 0.65],
+      "candidate_bbox_norm": [0.0, 0.0, 1.0, 0.65],
+      "evidence": "Manual 0.5-second frame comparison: 124.000s L, 124.500s R; hard editorial cut."
+    },
+    "3": {
+      "transition_seconds": 8435.75,
+      "before_seconds": 8435.5,
+      "after_seconds": 8436.0,
+      "start_seconds": 8434.5,
+      "end_seconds": 8437.5,
+      "before_side": "R",
+      "after_side": "L",
+      "before_bbox_norm": [0.74, 0.0, 0.25, 0.56],
+      "after_bbox_norm": [0.33, 0.0, 0.27, 0.56],
+      "candidate_bbox_norm": [0.32, 0.0, 0.68, 0.58],
+      "evidence": "Manual 0.5-second frame comparison: 8435.500s R, 8436.000s left-of-center; unchanged message stack crosses the midpoint."
+    },
+    "5": {
+      "transition_seconds": 2914.25,
+      "before_seconds": 2914.0,
+      "after_seconds": 2914.5,
+      "start_seconds": 2913.0,
+      "end_seconds": 2916.0,
+      "before_side": "R",
+      "after_side": "L",
+      "before_bbox_norm": [0.62, 0.0, 0.33, 0.54],
+      "after_bbox_norm": [0.16, 0.0, 0.29, 0.54],
+      "candidate_bbox_norm": [0.14, 0.0, 0.82, 0.56],
+      "evidence": "Manual 0.5-second frame comparison: 2914.000s R, 2914.500s L."
+    },
+    "7": {
+      "transition_seconds": 4165.9,
+      "before_seconds": 4165.5,
+      "after_seconds": 4166.25,
+      "start_seconds": 4164.5,
+      "end_seconds": 4168.0,
+      "before_side": "R",
+      "after_side": "L",
+      "before_bbox_norm": [0.71, 0.0, 0.23, 0.57],
+      "after_bbox_norm": [0.0, 0.0, 0.24, 0.48],
+      "candidate_bbox_norm": [0.0, 0.0, 0.95, 0.6],
+      "evidence": "Manual 0.25-second frame comparison: 4165.500s R, 4166.250s L; both positions overlap briefly during a loading-scene crossfade."
+    },
+    "16": {
+      "transition_seconds": 5810.875,
+      "before_seconds": 5810.75,
+      "after_seconds": 5811.0,
+      "start_seconds": 5809.25,
+      "end_seconds": 5812.75,
+      "before_side": "R",
+      "after_side": "L",
+      "before_bbox_norm": [0.79, 0.0, 0.2, 0.5],
+      "after_bbox_norm": [0.21, 0.0, 0.26, 0.5],
+      "candidate_bbox_norm": [0.2, 0.0, 0.8, 0.52],
+      "evidence": "Manual 0.25-second frame comparison: 5810.750s R, 5811.000s L; hard reposition over the same game scene."
+    },
+    "18": {
+      "transition_seconds": 3930.125,
+      "before_seconds": 3930.0,
+      "after_seconds": 3930.25,
+      "start_seconds": 3928.5,
+      "end_seconds": 3932.0,
+      "before_side": "R",
+      "after_side": "L",
+      "before_bbox_norm": [0.73, 0.0, 0.18, 0.53],
+      "after_bbox_norm": [0.17, 0.0, 0.17, 0.53],
+      "candidate_bbox_norm": [0.16, 0.0, 0.76, 0.55],
+      "evidence": "Manual 0.25-second frame comparison: 3930.000s R, 3930.250s L; hard reposition on the same slide."
+    },
+    "24": {
+      "transition_seconds": 6706.0,
+      "before_seconds": 6705.5,
+      "after_seconds": 6706.5,
+      "start_seconds": 6704.5,
+      "end_seconds": 6708.0,
+      "before_side": "R",
+      "after_side": "L",
+      "before_bbox_norm": [0.68, 0.02, 0.32, 0.53],
+      "after_bbox_norm": [0.0, 0.02, 0.42, 0.53],
+      "candidate_bbox_norm": [0.0, 0.02, 1.0, 0.53],
+      "evidence": "Manual 0.5-second frame comparison: 6705.500s R, 6706.500s L; roughly one-second horizontal slide."
+    },
+    "49": {
+      "transition_seconds": 5388.25,
+      "before_seconds": 5388.0,
+      "after_seconds": 5388.5,
+      "start_seconds": 5386.5,
+      "end_seconds": 5390.0,
+      "before_side": "R",
+      "after_side": "L",
+      "before_bbox_norm": [0.74, 0.0, 0.26, 0.52],
+      "after_bbox_norm": [0.0, 0.0, 0.42, 0.5],
+      "candidate_bbox_norm": [0.0, 0.0, 1.0, 0.52],
+      "evidence": "Manual 0.25-second frame comparison: 5388.000s R, 5388.500s L; fast horizontal slide through center."
+    }
+  }
+}

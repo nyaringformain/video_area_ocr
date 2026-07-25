@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.invalid/adaptive-ocr/label-schema-v1.json",
+  "title": "Temporal chat-region label revision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "revision_id",
+    "track_id",
+    "reviewer",
+    "reviewed_at",
+    "parent_revision_id",
+    "classification",
+    "chat_bboxes_norm",
+    "temporal",
+    "stressors",
+    "reference",
+    "notes"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "revision_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "track_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "reviewer": {"type": "string", "minLength": 1, "maxLength": 128},
+    "reviewed_at": {"type": "string", "format": "date-time"},
+    "parent_revision_id": {"type": ["string", "null"]},
+    "classification": {
+      "enum": [
+        "stream_chat",
+        "subtitle",
+        "game_ui",
+        "in_game_chat",
+        "document_or_web",
+        "mixed",
+        "none",
+        "uncertain"
+      ]
+    },
+    "chat_bboxes_norm": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/bbox"},
+      "maxItems": 8
+    },
+    "temporal": {"$ref": "#/$defs/temporal"},
+    "stressors": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "transparent",
+          "moving_background",
+          "animated_emote",
+          "occluded",
+          "multiple_text_regions",
+          "dense_chat",
+          "small_font"
+        ]
+      }
+    },
+    "reference": {
+      "oneOf": [
+        {"type": "null"},
+        {"$ref": "#/$defs/reference"}
+      ]
+    },
+    "notes": {"type": "string", "maxLength": 10000}
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "classification": {"enum": ["stream_chat", "mixed"]}
+        }
+      },
+      "then": {
+        "properties": {
+          "chat_bboxes_norm": {"minItems": 1}
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "classification": {
+            "enum": [
+              "subtitle",
+              "game_ui",
+              "in_game_chat",
+              "document_or_web",
+              "none"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "chat_bboxes_norm": {"maxItems": 0}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "bbox": {
+      "type": "array",
+      "prefixItems": [
+        {"type": "number", "minimum": 0, "maximum": 1},
+        {"type": "number", "minimum": 0, "maximum": 1},
+        {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        {"type": "number", "exclusiveMinimum": 0, "maximum": 1}
+      ],
+      "items": false,
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "temporal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "insertion_edge",
+        "scroll_direction",
+        "existing_rows_move",
+        "geometry_persistent",
+        "in_place_text_replacement",
+        "animation_only",
+        "layout_change",
+        "layout_change_seconds"
+      ],
+      "properties": {
+        "insertion_edge": {
+          "enum": ["top", "bottom", "left", "right", "none", "unknown"]
+        },
+        "scroll_direction": {
+          "enum": ["up", "down", "left", "right", "none", "mixed", "unknown"]
+        },
+        "existing_rows_move": {"type": ["boolean", "null"]},
+        "geometry_persistent": {"type": ["boolean", "null"]},
+        "in_place_text_replacement": {"type": ["boolean", "null"]},
+        "animation_only": {"type": ["boolean", "null"]},
+        "layout_change": {"type": ["boolean", "null"]},
+        "layout_change_seconds": {"type": ["number", "null"], "minimum": 0}
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "layout_change": {"const": true}
+            }
+          },
+          "then": {
+            "properties": {
+              "layout_change_seconds": {"type": "number"}
+            }
+          },
+          "else": {
+            "properties": {
+              "layout_change_seconds": {"type": "null"}
+            }
+          }
+        }
+      ]
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "messages",
+        "source",
+        "display_offset_seconds",
+        "offset_evidence"
+      ],
+      "properties": {
+        "messages": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "minItems": 1
+        },
+        "source": {"type": "string", "minLength": 1},
+        "display_offset_seconds": {"type": ["number", "null"]},
+        "offset_evidence": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

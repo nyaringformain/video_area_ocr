@@ -1,125 +1,79 @@
-# GPU PaddleOCR production batch
+# Pickup
 
 ## Goal
 
-Extract per-video chat logs from all 406 videos under
-`/mnt/videos-nfs/yt-dlp-downloads` on `sunha@192.168.0.50` with PaddleOCR and
-the existing crop timelines.
+Rebuild the repository from `ADAPTIVE_OCR_PLAN.md` without reusing the old OCR
+implementation. Follow the plan's gates in order and do not claim later stages
+before the validation corpus passes stage 1.
 
-## Current state (2026-07-24 15:43 KST)
+## Done
 
-- Remote host: `linux02` (`sunha@192.168.0.50`)
-- Remote project: `/home/sunha/video_area_ocr`
-- Input: `/mnt/videos-nfs/yt-dlp-downloads`
-- Outputs:
-  - `/home/sunha/video_area_ocr/runs/production-shard-0`
-  - `/home/sunha/video_area_ocr/runs/production-shard-1`
-- Services:
-  - `video-ocr-shard-0.service` (203 videos)
-  - `video-ocr-shard-1.service` (203 videos)
-- Both services were active with zero restarts after launch.
-- Host NFS mount reports `rw`, but both services have
-  `ReadOnlyPaths=/mnt/videos-nfs`, verified with a transient user service.
-- User lingering is enabled, so the services survive SSH logout.
+- Preserved `ADAPTIVE_OCR_PLAN.md` and Git history; removed the old OCR,
+  evaluation, service, milestone, and test implementation.
+- Built the stage-1 `adaptive_ocr` package:
+  - versioned label schema and strict semantic validation
+  - immutable candidate manifest and append-only label revision history
+  - deterministic video-level development/holdout split
+  - atomic JSON/JSONL writes
+  - real FFmpeg review-clip generation
+  - local browser review UI with bbox overlays and frame stepping
+  - structural/gate QA and reviewer disagreement reports
+- Added packaging, CLI documentation, a candidate example, and regression tests.
+- Resolved the mounted-data handoff:
+  - selected 16 audit-unseen videos in `corpus_specs/chat-region-v1.json`
+  - exported exactly 300 deterministic candidates with all four source types
+  - generated and probed 300/300 review clips
+  - froze a 13-development / 3-holdout video split before review
+  - separated the 53 already-reviewed audit videos into
+    `layout-regression-v1`
+  - localized all 8 real layout changes to 0.25–0.5 second evidence windows
+    and generated 53/53 regression clips
 
-Both production services were recovered after OOM failures:
+## Verification
 
-- Shard 1 was OOM-killed at 2026-07-23 22:29 KST after reaching a 17.1 GiB
-  memory peak and 4.7 GiB swap peak.
-- Shard 0 was OOM-killed at 2026-07-24 15:13 KST after reaching a 29.2 GiB
-  memory peak and 7.8 GiB swap peak.
-- `paddle_chat_ocr.py batch` now launches each video through a separate
-  `extract` Python process. This preserves the batch manifest while returning
-  PaddleOCR RAM and CUDA allocations to the OS at every video boundary.
-- The deployed file SHA-256 is
-  `9c833c81c798fa323c0e1d53a910cd1d5070f9fc68a82d58f890222f7829c5aa`.
-  The pre-fix remote file is backed up as
-  `/home/sunha/video_area_ocr/paddle_chat_ocr.py.bak-20260724-oom-fix`.
-- Both units have persistent drop-ins under
-  `~/.config/systemd/user/video-ocr-shard-{0,1}.service.d/oom-recovery.conf`
-  with `Restart=on-abnormal` and `RestartSec=10s`.
-- Both services resumed successfully with isolated worker processes. At
-  2026-07-24 15:43 KST, shard 0 was retrying item 20/203 and shard 1 item
-  13/203; both had decoded and OCRed their first 240 frames.
-- A one-video GPU smoke batch completed 1/1 successfully, and no GPU process
-  remained after the worker exited. The relevant local test suites pass
-  32/32. Full test discovery still requires local OpenCV (`cv2`).
+- `PYTHONPATH=src python3 -m unittest discover -s tests -v`: 31 passed.
+- `node --check src/adaptive_ocr/static/app.js`: passed.
+- Editable install in a clean venv and `adaptive-ocr --help`: passed.
+- Real FFmpeg `prepare-clips`: 1/1 created, 0 failed.
+- Playwright browser smoke:
+  reviewer load → MP4 range playback → candidate bbox copy → label edit →
+  revision save returned HTTP 201; final console had no errors.
 
-Production settings are 4 fps, 1.5x crop scale, OCR batch 8, recognition batch
-32, `gpu:0`, observations enabled, and `--resume`. The local and remote
-`paddle_chat_ocr.py` SHA-256 was
-`3c258c6bada3303c0f9186fdbef7c9615ce3048b50d067d1aabd9c559ed63894` at
-launch.
+## Blocker / honest boundary
 
-## Verification completed
+The mounted inputs, candidate manifests, clips, and frozen split are complete.
+Stage 1 is now blocked only on semantic review that must not be fabricated:
 
-- Current unit-test suite: 27/27 passed with `unittest`.
-- Remote runtime: Python 3.12.13, Paddle 3.3.0, PaddleOCR 3.7.0, FFmpeg 8.1.2.
-- Paddle sees `gpu:0`.
-- Dataset: 406 videos (295 MKV, 86 WebM, 25 MP4).
-- 404/406 videos have an exact matching `crop_timeline.json`.
-- Both manifests were created with `total: 203` and the intended settings.
-- Both workers started their first video and GPU utilization reached 100%.
+- label all 300 blind-validation tracks
+- add trustworthy reference text and display-offset evidence to an OCR subset
+- double-review at least 30 tracks
+- resolve or retain reviewer disagreements as `uncertain`
 
-## Known exceptions
-
-The two videos without crop timelines are damaged H.264 inputs, not ordinary
-crop-detection misses:
-
-1. `[24⧸10⧸20🌙] 파피3 켠왕하기 전에 긴장풀기 【🎮파피플레이타임 3】.mkv`
-   decodes through about 5,183 seconds and fails from about 5,184 seconds.
-2. `[24⧸11⧸24🌙] 일요일잔잔저챗 【💬 저스트 채팅】.mkv`
-   decodes through about 10,311.166 seconds and fails from about 10,311.438
-   seconds.
-
-The batch isolates per-video failures, so these files must not stop the other
-404. Their valid prefixes should be recovered separately after the production
-batch, using the right-side 40% crop or a manually fixed crop.
-
-## Replacement files
-
-The user supplied complete MP4 replacements on 2026-07-22. They were copied
-without changing the damaged NFS originals to:
-
-- `/home/sunha/video_area_ocr/replacements/[24⧸10⧸20🌙] 파피3 켠왕하기 전에 긴장풀기 【🎮파피플레이타임 3】.mp4`
-  - SHA-256: `f4e775c4710f855b589baf01dfa4c72ea30750ecbecb4d9313a282e51d308c2b`
-  - Existing damaged MKV is shard 1 position 48/203.
-- `/home/sunha/video_area_ocr/replacements/[24⧸11⧸24🌙] 일요일잔잔저챗 【💬 저스트 채팅】.mp4`
-  - SHA-256: `c5e00db6b33bcdc91ed14f8fc56cab848513097cb7b5a3c7d7119715cabb2f0f`
-  - Existing damaged MKV is shard 0 position 61/203.
-
-Local and remote hashes match. Both replacements passed targeted CUDA decode
-checks around the old corruption boundaries. Full-file CUDA decode validation
-was still running when this section was first written. Do not overwrite or
-delete the damaged originals; process the replacements separately after their
-full validation completes.
-
-Replacement crop timelines were generated from the 25%, 50%, and 75% sample
-points, and all six previews were visually confirmed to contain the correct
-right-side chat area. The remote timeline root is:
-
-`/home/sunha/video_area_ocr/replacement_timelines`
-
-Both remote timeline files have hashes matching their local copies under
-`runs/replacements_crop_20260722`.
-
-## Monitor
-
-```bash
-ssh -F /dev/null sunha@192.168.0.50 \
-  'systemctl --user status video-ocr-shard-{0,1}.service --no-pager'
-
-ssh -F /dev/null sunha@192.168.0.50 \
-  'journalctl --user -u video-ocr-shard-0.service -u video-ocr-shard-1.service -n 100 --no-pager'
-```
-
-Progress is authoritative in each output root's `batch_manifest.json`.
-Completed videos contain `chat.clean.jsonl`, `chat.clean.txt`, raw chat files,
-`observations.jsonl.gz`, and `summary.json`.
+Until those reviews exist, `validate --strict` correctly remains incomplete.
+The stage-2 classifier remains intentionally unimplemented.
 
 ## Next steps
 
-1. Confirm both services remain active and manifests advance.
-2. When both finish, summarize succeeded/failed counts and inspect all failures.
-3. Recover the valid prefixes of the two known damaged videos.
-4. Produce a final cross-shard inventory of all per-video chat outputs.
+1. Run `adaptive-ocr serve datasets/chat-region-v1` and complete the first
+   semantic review.
+2. Independently review at least 30 tracks under a second reviewer ID.
+3. Run `adaptive-ocr validate datasets/chat-region-v1 --strict`.
+4. Only after a `ready` report, implement and evaluate
+   `ChatRegionClassifier.classify(CandidateTrack) -> RegionDecision`.
+
+## Mistakes already paid for
+
+- CSS grid rules overrode the HTML `hidden` attribute; keep the explicit
+  `[hidden] { display: none !important; }` rule.
+- Bbox width/height used a `min` that was not aligned with the input `step`,
+  silently blocking browser form submission. Keep `min=0.001`, `step=0.001`.
+- Exact candidate/chat bbox overlap hid one overlay label; candidate uses a
+  dashed outline and right-aligned caption.
+- In this sandbox, Playwright CLI needs task-local npm/XDG caches and a
+  persistent shell because its daemon dies with the parent command sandbox.
+- A brand-new Python 3.14 venv did not include setuptools; package installation
+  must use normal PEP 517 build isolation rather than `--no-build-isolation`.
+- FFmpeg can return success after an out-of-range seek produced no frames; keep
+  `-abort_on empty_output` in review-clip generation.
+- Previously reviewed legacy regressions cannot be a blind holdout. Keep the
+  53-video regression corpus separate from the 16-video validation corpus.

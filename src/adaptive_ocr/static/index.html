@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Chat Region Review</title>
+    <link rel="stylesheet" href="/static/style.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">ADAPTIVE OCR · CORPUS V1</p>
+        <h1>시간적 채팅 영역 검수</h1>
+      </div>
+      <div class="reviewer-control">
+        <label for="reviewer">Reviewer ID</label>
+        <div class="inline">
+          <input id="reviewer" autocomplete="username" placeholder="reviewer-a">
+          <button id="load-reviewer" type="button">불러오기</button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="viewer-panel">
+        <div class="track-heading">
+          <div>
+            <p id="position" class="eyebrow">0 / 0</p>
+            <h2 id="track-id">Reviewer ID를 입력하세요</h2>
+          </div>
+          <span id="saved-state" class="status-pill">대기</span>
+        </div>
+
+        <div id="video-shell" class="video-shell">
+          <video id="clip" controls preload="metadata"></video>
+          <div id="candidate-overlay" class="overlay-layer"></div>
+          <div id="chat-overlay" class="overlay-layer"></div>
+          <p id="clip-message" class="clip-message">검수할 track을 불러오세요.</p>
+        </div>
+
+        <div class="transport">
+          <button id="previous-frame" type="button">− 1 frame</button>
+          <button id="replay" type="button">처음부터</button>
+          <button id="next-frame" type="button">+ 1 frame</button>
+          <output id="video-time">0.000 s</output>
+        </div>
+
+        <dl class="track-meta">
+          <div><dt>Video</dt><dd id="video-id">—</dd></div>
+          <div><dt>Time</dt><dd id="time-range">—</dd></div>
+          <div><dt>Source</dt><dd id="candidate-source">—</dd></div>
+          <div><dt>Split</dt><dd id="split">—</dd></div>
+        </dl>
+
+        <div class="navigation">
+          <button id="previous-track" type="button">이전</button>
+          <button id="next-track" type="button">다음</button>
+          <button id="next-unreviewed" class="primary" type="button">다음 미검수</button>
+        </div>
+      </section>
+
+      <section class="form-panel">
+        <form id="label-form">
+          <fieldset>
+            <legend>주 분류</legend>
+            <label>
+              Class
+              <select id="classification"></select>
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>방송 채팅 bbox</legend>
+            <div class="legend-row">
+              <span></span>
+              <div class="inline">
+                <button id="copy-candidate" type="button">후보 복사</button>
+                <button id="add-bbox" type="button">bbox 추가</button>
+              </div>
+            </div>
+            <p class="help">정규화된 x, y, width, height. mixed에서도 방송 채팅만 표시합니다.</p>
+            <div id="bbox-list" class="bbox-list"></div>
+          </fieldset>
+
+          <fieldset>
+            <legend>시간적 속성</legend>
+            <div class="form-grid">
+              <label>
+                새 행 삽입 edge
+                <select id="insertion-edge"></select>
+              </label>
+              <label>
+                스크롤 방향
+                <select id="scroll-direction"></select>
+              </label>
+              <label>
+                기존 행 동시 이동
+                <select id="existing-rows-move" class="tri-state"></select>
+              </label>
+              <label>
+                행 geometry 지속
+                <select id="geometry-persistent" class="tri-state"></select>
+              </label>
+              <label>
+                제자리 텍스트 교체
+                <select id="in-place-text-replacement" class="tri-state"></select>
+              </label>
+              <label>
+                animation-only
+                <select id="animation-only" class="tri-state"></select>
+              </label>
+              <label>
+                레이아웃 변경
+                <select id="layout-change" class="tri-state"></select>
+              </label>
+              <label>
+                변경 시각 (영상 초)
+                <span class="inline">
+                  <input id="layout-change-seconds" type="number" min="0" step="0.001">
+                  <button id="use-current-time" type="button">현재</button>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Stressor</legend>
+            <div id="stressors" class="check-grid"></div>
+          </fieldset>
+
+          <fieldset>
+            <legend>OCR reference</legend>
+            <div class="legend-row">
+              <span></span>
+              <label class="toggle">
+                <input id="reference-enabled" type="checkbox">
+                이 track에 정답 있음
+              </label>
+            </div>
+            <div id="reference-fields" class="form-grid reference-fields" hidden>
+              <label>
+                Source
+                <input id="reference-source" placeholder="source JSON 또는 수동 전사">
+              </label>
+              <label>
+                Display offset (초)
+                <input id="display-offset" type="number" step="0.001">
+              </label>
+              <label class="wide">
+                Reference messages (한 줄에 하나)
+                <textarea id="reference-messages" rows="4"></textarea>
+              </label>
+              <label class="wide">
+                Offset 근거
+                <textarea id="offset-evidence" rows="3"></textarea>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>메모</legend>
+            <textarea id="notes" rows="4" placeholder="uncertain 근거 또는 검수 메모"></textarea>
+          </fieldset>
+
+          <div class="save-row">
+            <p id="form-message" role="status"></p>
+            <button id="save" class="primary large" type="submit">Revision 저장</button>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

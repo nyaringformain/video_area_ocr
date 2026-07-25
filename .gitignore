@@ -1,10 +1,12 @@
 .venv/
 __pycache__/
 *.pyc
-runs/
-.EasyOCR/
-.PaddleOCR/
+.pytest_cache/
+.coverage
+build/
+dist/
+*.egg-info/
+output/
 
-# Local recordings and exported chat data
-source_full_*.ts
-t_*.json.gz
+# Validation corpora contain local video clips and reviewer data.
+datasets/

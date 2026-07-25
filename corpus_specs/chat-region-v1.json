@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "dataset_version": "chat-region-v1",
+  "seed": "chat-region-v1-frozen-before-review",
+  "audit_manifest": "runs/adaptive_layout_audit_20260724/side_change_candidates.json",
+  "videos": [
+    {
+      "video_id": "val-v01",
+      "video_path": "[24⧸11⧸17🌙] 1호선 만취녀 【💬 저스트 채팅】.mkv",
+      "stress_hypotheses": ["transparent", "moving_background", "small_font"]
+    },
+    {
+      "video_id": "val-v02",
+      "video_path": "이냐비 ASMR/2025-07-25-【3DIO ❥ ASMR】혓바닥 재활훈련♥ ( No Talking +Earlicking ASMR)/【3DIO ❥ ASMR】혓바닥 재활훈련♥ ( No Talking +Earlicking ASMR)-[_J8aNBGgzn0].mp4",
+      "stress_hypotheses": ["small_font", "transparent", "occluded"]
+    },
+    {
+      "video_id": "val-v03",
+      "video_path": "[25⧸02⧸06🌙] 절대복종귀빨이봉사타임🖤 【🎧ASMR ⧸ 3DIO】.webm",
+      "stress_hypotheses": ["animated_emote", "small_font", "transparent"]
+    },
+    {
+      "video_id": "val-v04",
+      "video_path": "[24⧸12⧸23🍕] 세로로 냐피자를 완성하면 【🎮 좋은 피자, 위대한 피자】.mkv",
+      "stress_hypotheses": ["moving_background", "multiple_text_regions", "small_font"]
+    },
+    {
+      "video_id": "val-v05",
+      "video_path": "[25⧸06⧸12🌙] 거대녀에게흥분하는이상성욕을마크로필리아라고합니다【🎮 SAEKO： 거대한 그녀와의 기묘한 동거】.webm",
+      "stress_hypotheses": ["moving_background", "multiple_text_regions", "occluded"]
+    },
+    {
+      "video_id": "val-v06",
+      "video_path": "[25⧸08⧸30🌙] 이 세상 그 누구보다 널 좋아해【🎮 폐점사건】.webm",
+      "stress_hypotheses": ["moving_background", "multiple_text_regions", "small_font"]
+    },
+    {
+      "video_id": "val-v07",
+      "video_path": "[24⧸12⧸18🌙] 로블록스TV이냐비#구독#좋아요#맞반#좋반 【🎮 로블록스】.mkv",
+      "stress_hypotheses": ["moving_background", "multiple_text_regions", "in_game_chat"]
+    },
+    {
+      "video_id": "val-v08",
+      "video_path": "[24⧸10⧸30🌙] 마인크래프트인데 이냐비입니다 【🎮 마인크래프트】.mkv",
+      "stress_hypotheses": ["moving_background", "multiple_text_regions", "in_game_chat"]
+    },
+    {
+      "video_id": "val-v09",
+      "video_path": "[24⧸11⧸22🌶️] 김치의 날을 맞이하여 김치 월드컵을 해보자 【💬 저스트 채팅】.mkv",
+      "stress_hypotheses": ["document_or_web", "multiple_text_regions", "dense_chat"]
+    },
+    {
+      "video_id": "val-v10",
+      "video_path": "[25⧸06⧸10🌙] 방좀치워정신병자년아 【🎮 언패킹】.webm",
+      "stress_hypotheses": ["moving_background", "multiple_text_regions", "occluded"]
+    },
+    {
+      "video_id": "val-v11",
+      "video_path": "[25⧸07⧸21📱] 눈을 뜬 오늘도 눈감을 일 없네【💬 저스트 채팅】.mkv",
+      "stress_hypotheses": ["small_font", "occluded", "multiple_text_regions"]
+    },
+    {
+      "video_id": "val-v12",
+      "video_path": "[25⧸08⧸16🌙] 냐비업🎵 냐비업🎵【🎮 VR CHAT】.webm",
+      "stress_hypotheses": ["animated_emote", "moving_background", "multiple_text_regions"]
+    },
+    {
+      "video_id": "val-v13",
+      "video_path": "[2024⧸09⧸05🌙] Mental Squat... 💀.mkv",
+      "stress_hypotheses": ["transparent", "moving_background", "dense_chat"]
+    },
+    {
+      "video_id": "val-v14",
+      "video_path": "[25⧸04⧸18🌙] P쨔앙 . . 문 열 어 줘 . . 🥺【💬 저스트 채팅】.mkv",
+      "stress_hypotheses": ["transparent", "dense_chat", "small_font"]
+    },
+    {
+      "video_id": "val-v15",
+      "video_path": "[24⧸12⧸21🌙] 님들만약에우주에조난당하면어떡할거임저는그냥콱하고 【🎮 마우스워싱】.mkv",
+      "stress_hypotheses": ["moving_background", "multiple_text_regions", "small_font"]
+    },
+    {
+      "video_id": "val-v16",
+      "video_path": "이냐비 ASMR/2025-08-28-【3DIO ❥ ASMR】손으로 문질문질...♥ ( No Talking + Ear Massage ASMR)/【3DIO ❥ ASMR】손으로 문질문질...♥ ( No Talking + Ear Massage ASMR)-[-gdgN1l-2HM].mp4",
+      "stress_hypotheses": ["small_font", "transparent", "animated_emote"]
+    }
+  ]
+}
